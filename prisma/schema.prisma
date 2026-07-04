@@ -1,0 +1,232 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  RESELLER
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  IN_PROGRESS
+  COMPLETED
+  PARTIAL
+  CANCELLED
+  REFUNDED
+}
+
+enum TransactionType {
+  DEPOSIT
+  CHARGE
+  REFUND
+  BONUS
+  MANUAL
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CUSTOMER_REPLY
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ServiceType {
+  DEFAULT
+  PACKAGE
+  SUBSCRIPTION
+}
+
+model User {
+  id             String      @id @default(cuid())
+  email          String      @unique
+  username       String      @unique
+  passwordHash   String      @map("password_hash")
+  role           UserRole    @default(USER)
+  status         UserStatus  @default(ACTIVE)
+  balance        Float       @default(0)
+  emailVerified  Boolean     @default(false) @map("email_verified")
+  avatar         String?
+  timezone       String      @default("UTC")
+  apiKey         String?     @unique @map("api_key")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  orders         Order[]
+  transactions   Transaction[]
+  tickets        Ticket[]
+  ticketMessages TicketMessage[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  icon      String?
+  sortOrder Int      @default(0) @map("sort_order")
+  status    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  services  Service[]
+
+  @@map("categories")
+}
+
+model Service {
+  id                String      @id @default(cuid())
+  categoryId        String      @map("category_id")
+  name              String
+  description       String?
+  type              ServiceType @default(DEFAULT)
+  rate              Float       // Price per 1000
+  min               Int         // Minimum quantity
+  max               Int         // Maximum quantity
+  dripfeed          Boolean     @default(false)
+  refill            Boolean     @default(false)
+  cancel            Boolean     @default(false)
+  averageTime       String?     @map("average_time")
+  status            Boolean     @default(true)
+  providerId        String?     @map("provider_id")
+  providerServiceId String?     @map("provider_service_id")
+  sortOrder         Int         @default(0) @map("sort_order")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  category  Category  @relation(fields: [categoryId], references: [id])
+  provider  Provider? @relation(fields: [providerId], references: [id])
+  orders    Order[]
+
+  @@map("services")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  userId          String      @map("user_id")
+  serviceId       String      @map("service_id")
+  link            String
+  quantity        Int
+  charge          Float
+  status          OrderStatus @default(PENDING)
+  startCount      Int?        @map("start_count")
+  remains         Int?
+  providerOrderId String?     @map("provider_order_id")
+  dripfeed        Int?        // minutes between drops
+  runs            Int?        // number of drops
+  interval        Int?        // interval in minutes
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id])
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@map("orders")
+}
+
+model Transaction {
+  id            String            @id @default(cuid())
+  userId        String            @map("user_id")
+  type          TransactionType
+  amount        Float
+  balanceBefore Float             @map("balance_before")
+  balanceAfter  Float             @map("balance_after")
+  status        TransactionStatus @default(PENDING)
+  paymentMethod String?           @map("payment_method")
+  paymentId     String?           @map("payment_id")
+  memo          String?
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("transactions")
+}
+
+model Provider {
+  id        String   @id @default(cuid())
+  name      String
+  apiUrl    String   @map("api_url")
+  apiKey    String   @map("api_key")
+  balance   Float    @default(0)
+  status    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  services Service[]
+
+  @@map("providers")
+}
+
+model Ticket {
+  id        String         @id @default(cuid())
+  userId    String         @map("user_id")
+  subject   String
+  status    TicketStatus   @default(OPEN)
+  priority  TicketPriority @default(MEDIUM)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  user     User            @relation(fields: [userId], references: [id])
+  messages TicketMessage[]
+
+  @@map("tickets")
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticketId  String   @map("ticket_id")
+  userId    String   @map("user_id")
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("ticket_messages")
+}
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+
+  @@map("settings")
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  status    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("announcements")
+}
